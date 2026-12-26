@@ -1,6 +1,6 @@
 ---
 name: wherebox
-description: Add static map images to an app with the Wherebox API, such as locator maps (an area highlighted and its surroundings faded), labeled points, route or flight lines, and neighboring-country labels. Covers building <img> GET URLs or POST JSON map specs, signing URLs with publishable keys, using the @wherebox/sdk (TypeScript) or wherebox (Python) SDKs, and handling ambiguous or unknown place names. Use when the user wants a locator map, a "where is X" map, a static map image, or a route map picture, or is working with the Wherebox API, its map spec, its API keys or its SDKs.
+description: Add Wherebox static map images to an app or website codebase, such as locator maps (an area highlighted and its surroundings faded), labeled points, route or flight lines, and neighboring-country labels. Covers building <img> GET URLs or POST JSON map specs in code, signing URLs with publishable keys, using the @wherebox/sdk (TypeScript) or wherebox (Python) SDKs, and handling ambiguous or unknown place names and API errors. Use when the user is writing code that generates or embeds map images (a "where is X" map on a page, a static map in an email or PDF, a route map picture), or is working with the Wherebox API, its map spec, its API keys or its SDKs. To just make one map picture for the user (no code), use the locator-map skill instead.
 license: MIT
 ---
 
@@ -17,8 +17,8 @@ Load these on demand:
 ## 1. Look at the project first
 
 Before writing code, check these:
-- **Base URL.** Look for an existing setting (for example `WHEREBOX_URL`). It is either the hosted service or a self-hosted server. Never invent a production host. If none is configured, ask the user.
-- **Keys.** The hosted service uses keys; a self-hosted server with `WHEREBOX_AUTH=none` (the default) needs none. Look for environment variables holding an `sk_` secret key, or a `pk_` publishable key with its signing secret. Read keys from the environment. Never hard-code them.
+- **Base URL.** The hosted service is `https://api.wherebox.dev`. Read it from a setting (for example `WHEREBOX_URL`) that defaults to that, so a self-hosted server (available by arrangement) can be swapped in. If the project already configures a base URL, use it.
+- **Keys.** Requests without a key get a small anonymous allowance (GET only, small images), enough to try things but not for production. Keys come from a free account at `https://api.wherebox.dev/account`: an `sk_` secret key for server code, or a `pk_` publishable key with its signing secret for embeds. Look for existing environment variables first. Read keys from the environment; never hard-code them. If the project has none, write the code to read them and tell the user where to get them, rather than blocking on it.
 - **SDK.** If `@wherebox/sdk` is in `package.json`, or `wherebox` is in the Python dependencies, use it. The SDK builds URLs from the spec, signs them, and turns errors into one class with a `code`. Without an SDK, build URLs with the platform's URL/query encoder, never by string concatenation.
 - **Where the request runs.** It is either server code (it can hold secrets) or browser/mobile code (anything in it is public).
 
@@ -34,7 +34,6 @@ Before writing code, check these:
 POST-only fields:
 
 <!-- generated:skill-post-only:start -->
-- `shapes`
 - `routes.1+`
 - `font.family (custom fonts)`
 - `area (GeoJSON)`
@@ -66,7 +65,7 @@ The same map as a POST body:
 - **Embeds use a publishable key and a signature.** The URL carries `apikey=pk_…` and `sig=…`. The signature is an HMAC that only the signing secret can produce, and it covers the path and every parameter. Compute it **on the server**: with the SDK's `url()` (when the client has the publishable key and signing secret), with `signUrl`/`sign_url`, or with the algorithm in [recipes](reference/recipes.md#signing-without-an-sdk). **The signing secret never reaches a browser.** A browser gets finished URLs from your backend.
 - **Sign last.** Changing anything after signing invalidates the URL, including the parameters and the path (`.png` and `.webp` are different paths). Sign decoded values: a space is signed as `%20`, even when the URL shows `+`.
 - **Expiry.** `exp=` (Unix seconds, signed) limits how long a leaked URL works. To keep URLs cacheable, round it, for example to the next hour or day. A fresh `exp` on every page view defeats browser and CDN caches and spends quota.
-- A self-hosted server without keys ignores `apikey=`, `sig=` and `exp=`, so the same code works against both servers.
+- A self-hosted server running without keys ignores `apikey=`, `sig=` and `exp=`, so the same code works against both.
 
 ## 4. Names, `place:` lookups and their errors
 
@@ -101,7 +100,7 @@ Every error is `application/problem+json`. Branch on the code after `#` in `type
 | 403 | `forbidden` | Forbidden | — |
 | 403 | `plan-limit` | Not included in your plan | — |
 | 429 | `rate-limited` | Too many requests | — |
-| 429 | `quota-exceeded` | Monthly quota exceeded | — |
+| 429 | `quota-exceeded` | Quota exceeded | — |
 | 422 | `no-route` | No route found | — |
 | 503 | `busy` | Busy | — |
 | 502 | `upstream-failed` | Upstream failure | `detail` |
@@ -117,27 +116,32 @@ Every error is `application/problem+json`. Branch on the code after `#` in `type
 Parameter names by topic. The full table is in [reference/parameters.md](reference/parameters.md).
 
 <!-- generated:skill-param-index:start -->
-- Area and framing: `area` `level` `country` `bounds` `padding` `projection` `globeview`
+- Area and framing: `area` `level` `country` `bounds` `center` `zoom` `padding` `clip` `focus` `focusradius` `projection` `globeview`
 - Points: `poi`
-- Route: `from` `to` `via` `profile` `polyline` `polylineprecision` `routeprovider` `routecolor` `routewidth` `routecasing` `routedash` `routeopacity` `fromlabel` `tolabel` `frommarker` `tomarker` `showfrom` `showto`
-- Image: `w` `h` `scale` `format` `quality` `attribution`
-- Basemap: `preset` `style` `key`
-- Highlight: `fade` `fadecolor` `outline` `outlinewidth` `tint` `tintopacity` `subdivisions` `desaturate` `blur` `subarea` `subareacolor` `subareaopacity` `subareaoutlinewidth` `worldview`
+- Shapes: `shape`
+- Route: `from` `to` `via` `profile` `polyline` `polylineprecision` `routeprovider` `routecolor` `routewidth` `routecasing` `routedash` `routeopacity` `fromlabel` `tolabel` `frommarker` `tomarker` `showfrom` `showto` `routelegend`
+- Image: `w` `h` `scale` `format` `quality` `attribution` `logo`
+- Basemap: `preset` `style` `theme` `background` `key`
+- Highlight: `fade` `fadecolor` `outline` `outlinewidth` `tint` `tintopacity` `subdivisions` `subdivisioncolor` `subdivisionwidth` `desaturate` `blur` `subarea` `subareacolor` `subareaopacity` `subareaoutlinewidth` `arealegend` `subarealegend` `worldview`
 - Neighboring countries: `neighbors` `neighborfit` `neighborwhich` `neighborsize` `neighborcolor` `neighborupper`
 - Labels and typography: `lang` `font` `fontweight`
 - Title band: `title` `titlepos` `titlealign` `titlesize` `titleweight` `titlecolor` `titlebg`
-- Inside `poi=` (`lat,lon|key:value|…` or `place:Name|…`): `label:` `pos:` `labelsize:` `weight:` `labelcolor:` `leader:` `marker:` `color:` `size:` `stroke:` `strokewidth:` `icon:` `anchor:`
+- Legend: `legend` `legendoffset` `legendtitle` `legendsize` `legendcolor` `legendbg` `legendbadge`
+- Scale bar: `scalebar` `scalebarunits` `scalebarwidth` `scalebarcolor`
+- Inside `poi=` (`lat,lon|key:value|…` or `place:Name|…`): `label:` `pos:` `labelsize:` `weight:` `labelcolor:` `leader:` `marker:` `color:` `size:` `stroke:` `strokewidth:` `icon:` `anchor:` `legend:`
 <!-- generated:skill-param-index:end -->
 
 - **Defaults are good.** Highlight colors, fade and outline follow the basemap preset (`preset=`). Set only what the user asked for.
-- **Routes.** `profile=straight` and `profile=geodesic` (flights) are drawn locally and always work. Routed profiles (`car`, `bike`, `foot`) need a routing engine on the server or an `X-Routing-Key` header. Without one they return 400 `bad-request`, and on plans without routing they return 403 `plan-limit`. The default profile is `geodesic`, so a route without `profile=` always renders; ask for `profile=car` (or `bike`/`foot`) only when the user wants roads and routing is available. If the app already has a line, pass it as `polyline=`. GET carries one route; use POST for more.
+- **Relief cut-out.** `preset=relief-cutout` renders the `area` alone as a raised relief model (natural colors, rivers) on grey. It needs an `area`; points, labels, `title`, `legend` and `scalebar` work. Anything else that sets the frame or look (`bounds`, `center`, `zoom`, routes, shapes, `neighbors`, `worldview`, `projection=globe`, explicit highlight options, a custom `style`, more than 2.4 MP) is a 400 `invalid-spec` naming the field. The first render is slower, and a busy server answers 503 `busy`.
+- **Scale bar.** `scalebar=true` (or a corner) adds one. Units are metric unless `scalebar.units` is `imperial` (GET: the `scalebarunits` parameter, used together with `scalebar`). It is left off, without an error, on world and continent maps and whole-disk globes, where one bar would be wrong.
+- **Routes.** Anything that travels by road should be routed: `profile=car` (or `bike`/`foot`). Routed profiles need a routing engine on the server or an `X-Routing-Key` header; without one they return 400 `bad-request`. The hosted API routes, but only with an API key: without a key, and on plans without routing, they return 403 `plan-limit`. `profile=geodesic` (great circle: flights) and `profile=straight` (straight segments: ferries, with `via` points on the water; "as the crow flies") are drawn locally and always work. The default profile is `geodesic`, so a route without `profile=` always renders, but a road trip drawn that way looks wrong. If the app already has a line, pass it as `polyline=`. GET carries one route; use POST for more.
 - **Neighbors.** `neighbors=flag+code` (or `name`, `flag+name`) labels the bordering countries. With the default `neighborfit=extend`, **the image can grow** past `w`×`h` so labels fit; the real size is in `X-Image-Width`/`X-Image-Height`. When the layout needs an exact size, use `neighborfit=shrink` or `neighborfit=drop`.
 - **Typography.** Labels use local names by default (Deutschland, Polska); `lang=en` switches the language. Bundled fonts are set with `font=` and `fontweight=`. Arabic, Hebrew, Devanagari, Thai, Georgian and Armenian work. CJK does not yet, so it needs a custom font (POST). `title=` draws a band *inside* the requested size.
 - **Retina.** Keep `w`/`h` at the CSS size and add `scale=2`. In HTML, set `width`, `height` and a meaningful `alt` on the `<img>`.
 
-<!-- example: skill-route-neighbors -->
+<!-- example: skill-route-neighbors nonrender -->
 ```http
-GET /v1/map.png?area=Czechia&from=place:Brno&to=place:Zlín&profile=straight&neighbors=flag+code&neighborfit=shrink&w=468&h=280
+GET /v1/map.png?area=Catalonia&from=place:Barcelona&to=place:Lleida&profile=car&neighbors=flag+code&neighborfit=shrink&w=468&h=280
 ```
 
 <!-- example: skill-title-lang -->
@@ -159,7 +163,7 @@ GET /v1/map.webp?area=Czechia&poi=place:Brno|label:Our+office&lang=en&title=Wher
 | `pois[].label` | `label:` in `poi` | at most 160 characters | — |
 | `routes` | one route in GET | at most 10 items | `[]` |
 | `routes[].via` | `via` | at most 20 items | `[]` |
-| `shapes` | POST only | at most 50 items | `[]` |
+| `shapes` | `shape` | at most 50 items | `[]` |
 | `title.text` | `title` | at most 200 characters | — |
 | `neighbors.max` | POST only | 1–30 | `12` |
 <!-- generated:skill-limits:end -->

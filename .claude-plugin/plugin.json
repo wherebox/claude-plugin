@@ -1,17 +1,19 @@
 {
   "name": "wherebox",
-  "description": "Teaches Claude Code to add Wherebox static locator-map images to apps: GET <img> URLs vs POST specs, signed URLs with publishable keys, the TypeScript and Python SDKs, and ambiguous-name handling.",
+  "description": "Map pictures on request: describe a place in plain words and get a PNG locator map (area highlighted, pins, flight lines, neighbour labels), no sign-up or key. Also teaches Claude Code to add Wherebox map images to app code (SDKs, signed URLs).",
   "author": {
     "name": "Wherebox contributors"
   },
   "license": "MIT",
   "keywords": [
     "maps",
+    "map",
     "locator-map",
     "static-map",
+    "map-image",
     "wherebox",
     "skill"
   ],
-  "homepage": "https://github.com/wherebox/claude-plugin",
+  "homepage": "https://wherebox.dev",
   "repository": "https://github.com/wherebox/claude-plugin"
 }

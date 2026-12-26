@@ -1,13 +1,15 @@
 {
   "name": "wherebox",
-  "description": "The Wherebox Agent Skill for Claude Code.",
-  "owner": { "name": "Wherebox contributors" },
+  "description": "Wherebox map pictures for Claude Code: describe a place, get a map image.",
+  "owner": {
+    "name": "Wherebox contributors"
+  },
   "plugins": [
     {
       "name": "wherebox",
       "source": "./",
-      "description": "Add Wherebox static locator-map images to apps the right way: signed URLs, SDKs and error handling.",
-      "category": "development"
+      "description": "Describe a place in plain words and get a PNG locator map, with no sign-up or key. Plus the developer skill for adding Wherebox map images to app code.",
+      "category": "productivity"
     }
   ]
 }

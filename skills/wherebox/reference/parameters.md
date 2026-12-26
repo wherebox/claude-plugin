@@ -6,15 +6,20 @@ Every GET query parameter of `/v1/map` and `/v1/map.{png,jpg,webp}`. The POST bo
 
 ## Area and framing
 
-What the map is about and how it is framed. All of these are optional, but a map needs an `area`, `bounds`, a route or at least one point.
+What the map is about and how it is framed. All of these are optional, but a map needs an `area`, `bounds`, `center`+`zoom`, a route, a shape or at least one point.
 
 | Parameter | JSON field | Value | Default | Description | Example |
 |---|---|---|---|---|---|
-| `area` | `area` | string \| object | — | The area to frame and highlight. Ambiguous names return 409 with candidates. Name, `iso:CZ`, `iso:CZ-72`, `osm:r51684` or `wikidata:Q213`. | `area=Czechia` |
+| `area` | `area` | string \| object | — | The area to frame and highlight. Ambiguous names return 409 with candidates. Name, `iso:CZ`, `iso:CZ-72`, `osm:r51684` or `wikidata:Q213`. Country-level areas fall back to Natural Earth when the OSM import does not cover them (`area=Japan`, `iso:IT`); regions and cities need the OSM import. | `area=Czechia` |
 | `level` | `area.level` | integer, 1–11 | — | Only match areas at this OSM admin level (2 = country; regions and municipalities vary by country). Narrows a name lookup (turns `area` into `{query, level}`). | `level=8` |
 | `country` | `area.country` | string | — | Only match areas inside this ISO 3166-1 alpha-2 country. Narrows a name lookup. | `country=CZ` |
-| `bounds` | `bounds` | string | — | Explicit frame `[west, south, east, north]`; overrides automatic framing. `west,south,east,north`. | `bounds=12.09,48.55,18.86,51.06` |
+| `bounds` | `bounds` | string | — | Explicit frame `[west, south, east, north]`; overrides automatic framing. Cannot be combined with `center`/`zoom`. `west,south,east,north`. | `bounds=12.09,48.55,18.86,51.06` |
+| `center` | `center` | string | — | Center of the map. With `zoom`, this is an exact camera (as in other static map APIs) and nothing else affects the frame. Without `zoom`, the zoom is chosen so the area, routes, shapes and points fit around this center. `lat,lon` (the same order as `poi`, `from` and `to`). | `center=50.08,14.42` |
+| `zoom` | `zoom` | number, 0–22 | — | Zoom level, 0 (whole world) to 22, in the usual web-map zoom units (512 px tiles, as MapLibre and Mapbox GL: at zoom z the world is 512·2^z CSS px wide). With `center`, an exact camera; without `center`, the map is centered on the content at this zoom. Not available with the globe projection. Fractional zooms work (`5.5`). | `zoom=12` |
 | `padding` | `padding` | number, 0–0.45 | `0.04` | Space around the framed content as a fraction of the image size. | `padding=0.04` |
+| `clip` | `clip` | `land` \| `none` | `land` | Which part of a named `area` is highlighted and framed. `land` (default): without the sea, so a coastal city whose boundary reaches over its waters (Helsinki, Espoo) is framed on its land. `none`: the full boundary, water included. Inline GeoJSON areas are never clipped. `land` (default) or `none` (the full boundary, water included). | `clip=none` |
+| `focus` | `focus` | `area` \| `center` | `area` | What to frame. `area` (default): the whole area. `center`: the center of a city or town (a circle around its central point; radius from the population, or `focusRadius`), a practical city map instead of the whole municipality, on the `light` basemap without highlight unless set. Needs a named `area`; not with `bounds`, `center` or the globe. `area` (default) or `center` (a city center instead of the whole municipality). | `focus=center` |
+| `focusradius` | `focusRadius` | number, 0.2–50 | — | Radius in km framed by `focus: center` (default: from the population, about 1.5 km for a small town to 6 km for the largest cities). Ignored otherwise. km; used with `focus=center`. | `focusradius=3` |
 | `projection` | `projection` | `mercator` \| `globe` \| `auto` | `mercator` | Map projection. `mercator` is the usual flat web map. `globe` draws an orthographic globe, which keeps continent-spanning routes and high latitudes true to shape; the content must fit on one hemisphere (within 85° of the view center), and neighbor labels are not available. `auto` picks the globe when the content spans more than 50° or Mercator would stretch it more than 2.5× between its lowest and highest latitude, else Mercator. `mercator` (default), `globe` or `auto`. | `projection=globe` |
 | `globeview` | `globe.view` | `full` \| `fit` | `full` | How much of the globe to show. `full` (default): the whole globe, centered on your content, with space around it; recognizable at a glance as a globe. `fit`: zoomed in until the content fills the image; a larger scale with more detail along the route, but only part of the globe is visible. `full` (default) or `fit`. | `globeview=fit` |
 
@@ -25,6 +30,14 @@ Labeled markers. Repeat `poi` for each point; options go after the location, sep
 | Parameter | JSON field | Value | Default | Description | Example |
 |---|---|---|---|---|---|
 | `poi` | `pois` | string (repeatable) | — | Points with markers and labels (up to 50). `lat,lon` or `place:Name`, followed by `\|option:value` pairs (see POI options). Repeat for more points. | `poi=49.13,17.33\|label:Chřiby\|marker:triangle` |
+
+## Shapes
+
+Your own lines and polygons. Repeat `shape` for each one (drawn in order, later on top); style options come first as `key:value|`, the geometry is always the last part. See Shape options below.
+
+| Parameter | JSON field | Value | Default | Description | Example |
+|---|---|---|---|---|---|
+| `shape` | `shapes` | string (repeatable) | — | Extra lines and polygons, drawn in order (later ones on top). Up to 50; in GET, repeat `shape`. Style options as `key:value\|`, then the geometry as the last part: `line:lat,lon;…`, `polygon:lat,lon;…`, `polyline:<encoded>`, `polyline6:<encoded>` or `geojson:<json>`. Repeat for more shapes (drawn in order). See Shape options. | `shape=color:#d01c1c\|width:3\|line:50.08,14.42;49.19,16.61` |
 
 ## Route
 
@@ -39,7 +52,7 @@ One route per GET request (use POST for several). Give `from` and `to`, or a `po
 | `polyline` | `routes[].polyline` | string | — | The line as an encoded polyline (Google algorithm). URL-encode it (polylines can contain `\|`, `?` and `\`). | ``polyline=_p~iF~ps\|U_ulLnnqC_mqNvxq`@`` |
 | `polylineprecision` | `routes[].polylinePrecision` | `5` \| `6` | `5` | Polyline precision: 5 (Google) or 6 (Valhalla/OSRM). | `polylineprecision=6` |
 | `routeprovider` | `routes[].provider` | `valhalla` \| `openrouteservice` \| `graphhopper` | — | Routing provider (default: the server's). openrouteservice and GraphHopper need a key (server-side or `X-Routing-Key`). | `routeprovider=valhalla` |
-| `routecolor` | `routes[].color` | string | `#d01c1c` | Color of the route line. | `routecolor=#d01c1c` |
+| `routecolor` | `routes[].color` | string | — | Color of the route line. Default: blue (`#2f6fdb`, or `#3d86ef` on the dark preset and on dark `none` backgrounds). | `routecolor=#2f6fdb` |
 | `routewidth` | `routes[].width` | number, 0.5–20 | `3` | Line width in px. | `routewidth=3` |
 | `routecasing` | `routes[].casingColor` | string | `#ffffff` | Outline drawn under the line so it reads on busy basemaps. | `routecasing=#ffffff` |
 | `routedash` | `routes[].dash` | string | — | Dash pattern in line widths, e.g. `[2, 1.5]`. Comma-separated. | `routedash=2,1.5` |
@@ -50,6 +63,7 @@ One route per GET request (use POST for several). Give `from` and `to`, or a `po
 | `tomarker` | `routes[].finish.marker.shape` | `pin` \| `dot` \| `ring` \| `flag` \| `triangle` \| `circle` \| `square` \| `star` \| `diamond` | — | Marker preset. Defaults depend on the role: plain point → `pin`, route start → `ring`, route finish → `flag`. | `tomarker=pin` |
 | `showfrom` | `routes[].start.show` | boolean | `true` | `false` hides the marker and label for this end. | `showfrom=false` |
 | `showto` | `routes[].finish.show` | boolean | `true` | `false` hides the marker and label for this end. | `showto=false` |
+| `routelegend` | `routes[].legend` | string | — | Map key category of this route (equal names share an entry; needs `legend`). | `routelegend=Ferry` |
 
 ## Image
 
@@ -62,7 +76,8 @@ Size, format and attribution of the output image.
 | `scale` | `scale` | integer, 1–3 | `1` | Pixel ratio for high-DPI output (2 = retina). | `scale=2` |
 | `format` | `format` | `png` \| `jpeg` \| `webp` | `png` | Image format (GET can also use the path extension: /v1/map.png, .jpg, .webp). Or use the path extension: `/v1/map.webp`. | `format=webp` |
 | `quality` | `quality` | integer, 1–100 | `90` | JPEG/WebP quality. | `quality=85` |
-| `attribution` | `attribution` | `bottom-right` \| `bottom-left` \| `top-right` \| `top-left` | `bottom-right` | Corner for the data attribution (always drawn; required by the data licenses). | `attribution=bottom-left` |
+| `attribution` | `attribution` | `bottom-right` \| `bottom-left` \| `top-right` \| `top-left` \| `band` \| `none` | `bottom-right` | Corner for the data attribution, `band` to draw the credits in a strip below the map, inside the requested width×height (the map gets the rest, so it stays clear), or `none` to leave it off the image. The data licenses (OpenStreetMap ODbL, and Natural Earth/terrain credits where used) still require it: with `none` you must show the attribution next to the image yourself. The text to show is returned in the `X-Attribution` response header. A corner, `band` for a strip below the map (inside w×h), or `none`/`false` to leave it off (you must then show it next to the image; see `X-Attribution`). | `attribution=bottom-left` |
+| `logo` | `logo` | `bottom-right` \| `bottom-left` \| `top-right` \| `top-left` \| `none` | `bottom-left` | Corner for the small `wherebox.dev` mark (7.6 px text), or `none` to hide it. Hiding the logo requires a logo-removal license (see the Fair use guide); it is not enforced technically. A corner, or `none`/`false` to hide it (needs a logo-removal license). | `logo=bottom-right` |
 
 ## Basemap
 
@@ -70,8 +85,10 @@ The map underneath: a built-in preset or your own MapLibre style.
 
 | Parameter | JSON field | Value | Default | Description | Example |
 |---|---|---|---|---|---|
-| `preset` | `basemap.preset` | `locator-relief` \| `light` \| `dark` | `locator-relief` | Built-in basemap: shaded relief (Wikipedia locator style), light, or dark. No key needed. | `preset=dark` |
+| `preset` | `basemap.preset` | `locator-relief` \| `locator-flat` \| `light` \| `dark` \| `none` \| `relief-cutout` | — | Built-in basemap. Default `locator-relief`; with `focus: center`, `light` (a street map suits a city center). `relief-cutout`: the area alone as a raised relief model; it needs an `area`, is framed on the area (a point outside it widens the frame) unless you crop it with `bounds`, refuses `center`, `zoom`, `focus: center`, routes, shapes, neighbors, `worldview`, the globe, every highlight parameter and `style`, and allows at most 2,400,000 pixels (width × height × scale²). | `preset=dark` |
 | `style` | `basemap.styleUrl` | string | — | Any MapLibre style.json URL; overrides `preset`. `{key}` in the URL is replaced with `providerKey`. URL-encode it. | `style=https://api.maptiler.com/maps/streets-v2/style.json?key={key}` |
+| `theme` | `basemap.theme` | `light` \| `dark` | — | Only with a custom `styleUrl`: whether the style is `light` or `dark`, which picks the label, halo, title and attribution colors and the highlight defaults. Default: detected from the style's `background` layer (dark when its color is darker than about 40 % luminance). Not valid with a built-in `preset` (those have their own theme). Only with `style`; default: detected from the style's background. | `theme=dark` |
+| `background` (alias `bg`) | `basemap.background` | `transparent` | — | Background color for preset `none` (default white): any hex color, or `transparent` for a PNG/WebP with a transparent background that sits on any page. Labels, outline and attribution switch to light colors on a dark background. Only valid with preset `none`; `transparent` does not work with JPEG. With `preset=none`. URL-encode `#` as `%23`; `transparent` for PNG/WebP. | `background=#000000` |
 | `key` | `basemap.providerKey` | string | — | Key for a commercial style (prefer the `X-Provider-Key` header so it stays out of URLs). Prefer the `X-Provider-Key` header so the key stays out of URLs and logs. | `key=your-provider-key` |
 
 ## Highlight
@@ -87,12 +104,16 @@ How the area stands out. Unset values use the defaults of the chosen basemap pre
 | `tint` | `highlight.tint` | string | — | Optional color tint drawn over the area. | `tint=#d03030` |
 | `tintopacity` | `highlight.tintOpacity` | number, 0–1 | `0.15` (varies by preset) | Opacity of `tint`. | `tintopacity=0.12` |
 | `subdivisions` | `highlight.subdivisions` | boolean \| string \| integer, `auto`, 3–11 | `auto` (varies by preset) | Inner admin borders: `auto` draws the next level that splits the area, a number forces that admin level, `false` hides them. `auto`, `false`, or an admin level number. | `subdivisions=auto` |
+| `subdivisioncolor` | `highlight.subdivisionColor` | string | `#8a8a8a` (varies by preset) | Color of the inner admin borders. | `subdivisioncolor=#9a9a9a` |
+| `subdivisionwidth` | `highlight.subdivisionWidth` | number, 0–6 | `0.6` (varies by preset) | Width of the inner admin borders in px. | `subdivisionwidth=0.7` |
 | `desaturate` | `highlight.desaturate` | number, 0–1 | `0` (varies by preset) | Outside the area: 0 = full color, 1 = grayscale (applied on top of `fade`). | `desaturate=0.8` |
 | `blur` | `highlight.blur` | number, 0–20 | `0` (varies by preset) | Outside the area: blur radius in CSS px; 0 = sharp. | `blur=1.5` |
 | `subarea` | `highlight.subArea` | string \| object | — | A second, smaller area highlighted inside the framed one (e.g. a region within its country). | `subarea=Zlínský kraj` |
 | `subareacolor` | `highlight.subAreaColor` | string | `#d03030` (varies by preset) | Fill and outline color of `subArea`. | `subareacolor=#c0392b` |
 | `subareaopacity` | `highlight.subAreaOpacity` | number, 0–1 | `0.35` (varies by preset) | Fill opacity of `subArea`. | `subareaopacity=0.35` |
 | `subareaoutlinewidth` | `highlight.subAreaOutlineWidth` | number, 0–10 | `1.2` (varies by preset) | Outline width of `subArea` in px; 0 = none. | `subareaoutlinewidth=1.2` |
+| `arealegend` | `highlight.legend` | string | — | Map key category of the `area` (a swatch in its tint and outline; needs `area` and `legend`). | `arealegend=Protected landscape area` |
+| `subarealegend` | `highlight.subAreaLegend` | string | — | Map key category of `subArea` (a swatch in its color; needs `subArea` and `legend`). | `subarealegend=National park` |
 | `worldview` | `worldview` | `ar` \| `bd` \| `br` \| `cn` \| `de` \| `eg` \| `es` \| `fr` \| `gb` \| `gr` \| `id` \| `il` \| `in` \| `it` \| `jp` \| `kr` \| `ma` \| `nl` \| `np` \| `pk` \| `pl` \| `ps` \| `pt` \| `ru` \| `sa` \| `se` \| `tr` \| `tw` \| `ua` \| `us` \| `vn` | — | Draw country borders as this country sees them (ISO 3166-1 alpha-2, e.g. `in`, `cn`, `us`, `ma`). Replaces the basemap's country and disputed borders with Natural Earth's borders for that worldview, and uses its country shapes for a highlighted country and for neighbor labels. Regions, cities and everything below country level stay OpenStreetMap. Default: the basemap's borders (OpenStreetMap, on-the-ground control). One of the 31 Natural Earth worldviews; the Locator maps guide explains what changes ("Disputed borders"). | `worldview=in` |
 
 ## Neighboring countries
@@ -115,8 +136,8 @@ Language and font of everything drawn on top of the basemap.
 | Parameter | JSON field | Value | Default | Description | Example |
 |---|---|---|---|---|---|
 | `lang` | `lang` | string | — | Label language (ISO 639-1). Default: local names (Deutschland, Polska), as on Wikipedia locator maps. | `lang=en` |
-| `font` | `font.family` | `noto-sans` \| `noto-serif` \| `noto-sans-mono` | `noto-sans` | A bundled family, or your own TTF/OTF/WOFF as a `data:` URI or an https URL on an allowed host (`WHEREBOX_FONT_HOSTS`). Missing glyphs fall back to Noto Sans, then Noto Sans Mono. Bundled families only in GET; custom fonts via POST. | `font=noto-serif` |
-| `fontweight` | `font.weight` | integer, 100–900 | `400` | Weight for all labels (100–900; the nearest bundled weight is used). | `fontweight=600` |
+| `font` | `font.family` | `noto-sans` \| `noto-serif` \| `noto-sans-mono` \| `instrument-serif` | — | A bundled family, or your own TTF/OTF/WOFF as a `data:` URI or an https URL on an allowed host (`WHEREBOX_FONT_HOSTS`). Default `noto-sans`; preset `relief-cutout` defaults to `instrument-serif` (weights 400-700, Latin only). Missing glyphs fall back to Noto Sans, then Noto Sans Mono. Bundled families only in GET; custom fonts via POST. | `font=noto-serif` |
+| `fontweight` | `font.weight` | integer, 100–900 | — | Weight for all labels (100–900). Default 400; 600 with preset `relief-cutout`. The nearest bundled weight is used; above the family's heaviest real weight (Instrument Serif and custom fonts have one face) the letters are emboldened synthetically. | `fontweight=600` |
 
 ## Title band
 
@@ -132,6 +153,31 @@ An optional title band inside the requested width and height. Requires `title`; 
 | `titlecolor` | `title.color` | string | — | Text color (default: the theme label color). | `titlecolor=#1a1a1a` |
 | `titlebg` | `title.background` | string | — | Band background (default: white, or near-black on the dark preset). | `titlebg=#ffffff` |
 
+## Legend
+
+A numbered legend instead of labels on the map. Requires `legend`; the other options refine it.
+
+| Parameter | JSON field | Value | Default | Description | Example |
+|---|---|---|---|---|---|
+| `legend` | `legend.position` | `right` \| `left` \| `top` \| `bottom` \| `top-left` \| `top-right` \| `bottom-left` \| `bottom-right` | `right` | A side panel (inside width×height), or a box over the map in a corner. A side (`right`, `left`, `top`, `bottom`) or a corner inside the map (`top-left`, `top-right`, `bottom-left`, `bottom-right`); `true` = right, `false`/`none` = off. | `legend=right` |
+| `legendoffset` | `legend.offset` | string | — | Corner positions only: `[x, y]` CSS px from the two edges of its corner (x from the left or right, y from the top or bottom). Default `[10, 10]`. Kept inside the map and clear of the attribution, logo and scale bar. Written `x,y`. | `legendoffset=40,12` |
+| `legendtitle` | `legend.title` | string | — | Heading above the legend entries. | `legendtitle=Stops` |
+| `legendsize` | `legend.size` | number, 8–32 | `13` | Legend text size in CSS px; the numbered circles and the symbols scale with it. | `legendsize=13` |
+| `legendcolor` | `legend.color` | string | — | Legend text color (default: the theme label color). | `legendcolor=#1a1a1a` |
+| `legendbg` | `legend.background` | `none` | — | Panel background (default: white, near-black on the dark preset, or the `background` of preset `none`; 90 % opaque in a corner). `none`: no panel, the text has a halo like map labels. A hex color (URL-encode `#` as `%23`), or `none` for no panel. | `legendbg=#ffffff` |
+| `legendbadge` | `legend.badgeColor` | string | — | Fill of the numbered circles (default: each point's marker color; route ends use the route color). | `legendbadge=#3d86ef` |
+
+## Scale bar
+
+A scale bar in a corner of the map. Requires `scalebar`; the other options refine it.
+
+| Parameter | JSON field | Value | Default | Description | Example |
+|---|---|---|---|---|---|
+| `scalebar` | `scalebar.position` | `bottom-right` \| `bottom-left` \| `top-right` \| `top-left` | `bottom-left` | Corner for the scale bar; it stacks clear of the attribution and logo. A corner (`bottom-left`, `bottom-right`, `top-left`, `top-right`); `true` = bottom-left, `false`/`none` = off. | `scalebar=bottom-left` |
+| `scalebarunits` | `scalebar.units` | `metric` \| `imperial` | `metric` | `metric` (m, km) or `imperial` (ft, mi). | `scalebarunits=imperial` |
+| `scalebarwidth` | `scalebar.maxWidth` | integer, 40–400 | `120` | Longest the bar may be, in CSS px (at most half the map width). The bar is the longest round distance (1, 2 or 5 times a power of ten) that fits. | `scalebarwidth=120` |
+| `scalebarcolor` | `scalebar.color` | string | — | Bar and text color (default: the theme label color). | `scalebarcolor=#1a1a1a` |
+
 ## POI options (inside `poi=`)
 
 A `poi` value is a location followed by `|key:value` options: `lat,lon|label:Chřiby|marker:triangle`. The location is `lat,lon` or `place:Name`.
@@ -140,23 +186,23 @@ A `poi` value is a location followed by `|key:value` options: `lat,lon|label:Ch�
 |---|---|---|---|---|---|
 | `label` | `pois[].label` | string | — | Label text. A newline (`\n` in GET) starts a new line. `\n` (backslash-n) starts a new line. `\|` cannot appear in a label in GET; use POST. | `label:Chřiby` |
 | `pos` | `pois[].labelPosition` | `auto` \| `right` \| `left` \| `top` \| `bottom` \| `top-right` \| `top-left` \| `bottom-right` \| `bottom-left` | `auto` | Where the label goes relative to the marker. `auto` picks the first free spot and falls back to a leader line. | `pos:bottom` |
-| `labelsize` | `pois[].labelSize` | number, 6–48 | `16` | Label text size in CSS px. | `labelsize:16` |
+| `labelsize` | `pois[].labelSize` | number, 6–48 | — | Label text size in CSS px. Default 16; 18 with preset `relief-cutout` (its serif has a small x-height). | `labelsize:16` |
 | `weight` | `pois[].labelWeight` | integer, 100–900 | — | Font weight for this label (overrides `font.weight`). | `weight:700` |
 | `labelcolor` | `pois[].labelColor` | string | — | Label color (default: the basemap theme's label color). | `labelcolor:#1a1a1a` |
 | `leader` | `pois[].leader` | boolean | `true` | When no free spot is next to the marker, place the label further out with a thin leader line. | `leader:false` |
 | `marker` | `pois[].marker.shape` | `pin` \| `dot` \| `ring` \| `flag` \| `triangle` \| `circle` \| `square` \| `star` \| `diamond` | — | Marker preset. Defaults depend on the role: plain point → `pin`, route start → `ring`, route finish → `flag`. | `marker:triangle` |
-| `color` | `pois[].marker.color` | string | — | Marker fill color. | `color:#e02020` |
+| `color` | `pois[].marker.color` | string | — | Marker fill color. Default for a plain point: blue (`#3d86ef`, or `#77abf4` on the dark preset and on dark `none` backgrounds); route start and finish take the theme's label color. | `color:#3d86ef` |
 | `size` | `pois[].marker.size` | number, 4–64 | — | Marker height in CSS pixels (multiplied by `scale`). Default depends on the shape. | `size:14` |
 | `stroke` | `pois[].marker.strokeColor` | string | — | Outline color (default white where the shape has an outline). | `stroke:#ffffff` |
 | `strokewidth` | `pois[].marker.strokeWidth` | number, 0–8 | — | Outline width in px; 0 = none. `dot` and `pin` have a thin default outline. | `strokewidth:1.5` |
 | `icon` | `pois[].marker.icon` | string | — | Custom icon instead of the shape: an SVG/PNG `data:` URI, or an https URL on a host the server allows (`WHEREBOX_ICON_HOSTS`). SVGs with external references or scripts are rejected. URL-encode the value (base64 contains `+`, `/` and `=`). | `icon:data:image/svg+xml;base64,PHN2Zy8+` |
 | `anchor` | `pois[].marker.anchor` | `center` \| `bottom` | — | Which point of a custom icon sits on the location: its center, or its bottom edge (pin-shaped icons). | `anchor:bottom` |
+| `legend` | `pois[].legend` | string | — | Map key category of this point (equal names share an entry; needs `legend`). `\|` cannot appear in the name in GET; use POST. | `legend:Branch office` |
 
 ## POST-only
 
 These cannot be expressed as query parameters; send a JSON body to `POST /v1/map`.
 
-- `shapes`
 - `routes.1+`
 - `font.family (custom fonts)`
 - `area (GeoJSON)`
@@ -175,13 +221,13 @@ These cannot be expressed as query parameters; send a JSON body to `POST /v1/map
 | `pois[].label` | `label:` in `poi` | at most 160 characters | — |
 | `routes` | one route in GET | at most 10 items | `[]` |
 | `routes[].via` | `via` | at most 20 items | `[]` |
-| `shapes` | POST only | at most 50 items | `[]` |
+| `shapes` | `shape` | at most 50 items | `[]` |
 | `title.text` | `title` | at most 200 characters | — |
 | `neighbors.max` | POST only | 1–30 | `12` |
 
 ## Basemap presets
 
-Built-in basemap: shaded relief (Wikipedia locator style), light, or dark. No key needed. Values: `locator-relief`, `light`, `dark`.
+Built-in basemap. Default `locator-relief`; with `focus: center`, `light` (a street map suits a city center). `relief-cutout`: the area alone as a raised relief model; it needs an `area`, is framed on the area (a point outside it widens the frame) unless you crop it with `bounds`, refuses `center`, `zoom`, `focus: center`, routes, shapes, neighbors, `worldview`, the globe, every highlight parameter and `style`, and allows at most 2,400,000 pixels (width × height × scale²). Values: `locator-relief`, `locator-flat`, `light`, `dark`, `none`, `relief-cutout`.
 
 ## Marker presets
 

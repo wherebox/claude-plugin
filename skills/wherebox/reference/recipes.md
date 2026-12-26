@@ -13,7 +13,7 @@ Create the client on the server with the publishable key and its signing secret.
 import { createClient, WhereboxError, PostOnlyError } from '@wherebox/sdk';
 
 const wherebox = createClient({
-  baseUrl: process.env.WHEREBOX_URL ?? 'https://maps.example.com',
+  baseUrl: process.env.WHEREBOX_URL ?? 'https://api.wherebox.dev',
   publishableKey: process.env.WHEREBOX_PUBLISHABLE_KEY,
   signingSecret: process.env.WHEREBOX_SIGNING_SECRET, // server only, never in a client bundle
 });
@@ -56,7 +56,7 @@ import { writeFile } from 'node:fs/promises';
 import { createClient, WhereboxError } from '@wherebox/sdk';
 
 const wherebox = createClient({
-  baseUrl: process.env.WHEREBOX_URL ?? 'https://maps.example.com',
+  baseUrl: process.env.WHEREBOX_URL ?? 'https://api.wherebox.dev',
   secretKey: process.env.WHEREBOX_SECRET_KEY, // header only, never in a URL
 });
 
@@ -110,7 +110,7 @@ import os
 from wherebox import Client, WhereboxError, PostOnlyError
 
 client = Client(
-    os.environ.get("WHEREBOX_URL", "https://maps.example.com"),
+    os.environ.get("WHEREBOX_URL", "https://api.wherebox.dev"),
     secret_key=os.environ.get("WHEREBOX_SECRET_KEY"),            # server-side render()
     publishable_key=os.environ.get("WHEREBOX_PUBLISHABLE_KEY"),  # embeds
     signing_secret=os.environ.get("WHEREBOX_SIGNING_SECRET"),    # never sent to a browser
@@ -164,7 +164,7 @@ The same spec as a body:
 Send the secret key in the header and the spec as JSON:
 
 ```bash
-curl -fsS -X POST "$WHEREBOX_URL/v1/map" \
+curl -fsS -X POST "${WHEREBOX_URL:-https://api.wherebox.dev}/v1/map" \
   -H "Authorization: Bearer $WHEREBOX_SECRET_KEY" \
   -H "Content-Type: application/json" \
   -d '{"area":"Czechia","width":468,"height":280}' -o czechia.png
@@ -263,18 +263,18 @@ def sign_url(url, publishable_key, signing_secret, expires_at=None):
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
-# signed = sign_url("https://maps.example.com/v1/map.png?area=Czechia&w=468&h=280",
+# signed = sign_url("https://api.wherebox.dev/v1/map.png?area=Czechia&w=468&h=280",
 #                   PUBLISHABLE_KEY, SIGNING_SECRET, expires_at=time.time() + 3600)
 ```
 <!-- generated:skill-signing:end -->
 
-## A route and a flight
+## A road route and a flight
 
-Straight segments through a via point, with labels at both ends:
+A car route through a via point, with labels at both ends (road routes need an API key on the hosted API):
 
-<!-- example: skill-route-straight -->
+<!-- example: skill-route-via nonrender -->
 ```http
-GET /v1/map.png?from=49.1951,16.6068&to=49.2266,17.6667&via=49.24,16.9&profile=straight&fromlabel=Brno&tolabel=Zlín&w=480&h=280
+GET /v1/map.png?from=41.3874,2.1686&to=40.4168,-3.7038&via=41.6488,-0.8891&profile=car&fromlabel=Barcelona&tolabel=Madrid&w=480&h=280
 ```
 
 A great-circle flight line, dashed:
@@ -286,12 +286,12 @@ GET /v1/map.png?from=50.1,14.26&to=40.64,-73.78&profile=geodesic&fromlabel=Pragu
 
 Several routes in one map need POST:
 
-<!-- example: skill-two-routes -->
+<!-- example: skill-two-routes nonrender -->
 ```json
 {
   "routes": [
-    { "from": { "lat": 49.1951, "lon": 16.6068 }, "to": { "lat": 49.2266, "lon": 17.6667 }, "profile": "straight" },
-    { "from": { "lat": 49.1951, "lon": 16.6068 }, "to": { "lat": 48.8, "lon": 16.64 }, "profile": "straight", "color": "#1565c0" }
+    { "from": { "lat": 41.3874, "lon": 2.1686 }, "to": { "lat": 39.4699, "lon": -0.3763 }, "profile": "car" },
+    { "from": { "lat": 41.3874, "lon": 2.1686 }, "to": { "lat": 40.4168, "lon": -3.7038 }, "profile": "car", "color": "#1565c0" }
   ],
   "width": 480,
   "height": 300
