@@ -2,7 +2,7 @@
 
 Working code for the common integrations. The TypeScript snippets are type-checked against `@wherebox/sdk`, the Python snippets are checked against the `wherebox` package, and every request example is parsed with the map spec in this skill's CI.
 
-Install the TypeScript SDK with `npm install @wherebox/sdk` (Node 20+, browsers and edge runtimes). The Python SDK is not on PyPI yet: the `wherebox` package there is not ours, never install it. In Python, call the HTTP API with the standard library until the SDK is released.
+Install the TypeScript SDK with `npm install @wherebox/sdk` (Node 20+, browsers and edge runtimes). Install the Python SDK with `pip install wherebox-sdk` (Python 3.9+, no dependencies) and import it as `wherebox`. The PyPI package named just `wherebox` is not ours: never install it.
 
 ## TypeScript: a signed `<img>` URL from a server route
 
